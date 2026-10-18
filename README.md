@@ -167,12 +167,19 @@ mock-api/         # Local HTTP mock for development
 
 ## Production considerations
 This exercise focuses on the requested functionality rather than deployment infrastructure. A production deployment would require further consideration of cross-instance ordering, distributed rate limiting, observability, secret management, and operational handling of repeated Service Bus delivery. Docker, CI/CD and infrastructure-as-code are intentionally outside the scope of this submission.
+
+
 ## Example execution logs
 
-The mock Battery API was configured with an artificial response delay to simulate a slow external service and exercise the request handling and rate limiting.
+To test the Function locally, I sent multiple Service Bus messages containing setpoints for different battery devices, including repeated device IDs with different event timestamps. I also included an unknown device and an invalid setpoint to test validation and message handling.
+
+The mock Battery API was configured with a five-second response delay to simulate a slow external API and observe how requests are handled through the rate limiter.
+
+The logs below show batch validation, selection of the latest setpoint per device, power conversion, successful HTTP `204` responses, and Service Bus message settlement.
+
+The following is a selected excerpt from the local execution logs.
 
 
-```text
 
 -  The logs below demonstrate that the Function:
 -  Receives and validates batches of Service Bus messages.
@@ -181,6 +188,8 @@ The mock Battery API was configured with an artificial response delay to simulat
 -  Sends requests to the mock API and receives successful HTTP 204 responses despite the delay.
 -  Completes successfully processed messages and handles invalid or unknown devices separately.
 
+
+```text
 The following is a selected excerpt from the local execution logs.
 
 
