@@ -181,16 +181,20 @@ Message settlement acknowledges a limitation without unnecessarily complicating 
 
 The mock Battery API was configured with an artificial response delay to simulate a slow external service and exercise the request handling and rate limiting.
 
-The logs below demonstrate that the Function:
-Receives and validates batches of Service Bus messages.
-Selects the latest setpoint for each device and ignores older setpoints.
-Converts power values from grid-perspective kW to battery API watts.
-Sends requests to the mock API and receives successful HTTP 204 responses despite the delay.
-Completes successfully processed messages and handles invalid or unknown devices separately.
+
+```text
+
+-  The logs below demonstrate that the Function:
+-  Receives and validates batches of Service Bus messages.
+-  Selects the latest setpoint for each device and ignores older setpoints.
+-  Converts power values from grid-perspective kW to battery API watts.
+-  Sends requests to the mock API and receives successful HTTP 204 responses despite the delay.
+-  Completes successfully processed messages and handles invalid or unknown devices separately.
+
 The following is a selected excerpt from the local execution logs.
 
 
-```text
+
 For detailed output, run func with --verbose flag.
 [2026-10-18T14:05:51.729Z] Executing 'Functions.serviceBusTrigger' (Reason='(null)', Id=2fedc1ec-92d8-42f0-b9f3-844dbff2e3d1)
 [2026-10-18T14:05:51.731Z] Trigger Details: MessageIdArray: 64b4c7ccb925430292b569fabe13ff4e,704e56d57a15450881aff0bb267a6d35,ba7f35ea780a428b956d316c610060ee,0ffc4a2107dc45999403ee2eac364e81,943e8f28ffad4276852b6e27207e5769,9b72bde658244e23baec2bd05454bab0,beb50303cede46d29e7a2c1bb5244dac,4e04d075f4594e6188bf1bc184c5d104,f3dc1ab5a0044b88bbd2eef32912fe11,0477052327bf4945ac56c050a930cbd7, SequenceNumberArray: 113,114,115,116,117,119,120,121,122,123, DeliveryCountArray: 2,2,2,2,2,1,1,1,1,1, EnqueuedTimeUtcArray: 2026-10-18T14:04:42.0980000+00:00,2026-10-18T14:04:42.0980000+00:00,2026-10-18T14:04:42.0980000+00:00,2026-10-18T14:04:42.0980000+00:00,2026-10-18T14:04:42.0980000+00:00,2026-10-18T14:05:38.1880000+00:00,2026-10-18T14:05:38.1880000+00:00,2026-10-18T14:05:38.1880000+00:00,2026-10-18T14:05:38.1880000+00:00,2026-10-18T14:05:38.1880000+00:00, LockedUntilArray: 2026-10-18T14:06:51.0900000+00:00,2026-10-18T14:06:51.0900000+00:00,2026-10-18T14:06:51.0900000+00:00,2026-10-18T14:06:51.0900000+00:00,2026-10-18T14:06:51.0900000+00:00,2026-10-18T14:06:51.0900000+00:00,2026-10-18T14:06:51.0900000+00:00,2026-10-18T14:06:51.0900000+00:00,2026-10-18T14:06:51.0900000+00:00,2026-10-18T14:06:51.0900000+00:00, SessionId: (null)
