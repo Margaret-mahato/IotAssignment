@@ -1,6 +1,6 @@
 
 import { describe, expect, it } from "vitest";
-import { setpointMapper } from "../src/setpoints/setpointMapper";
+import { setpointConverter } from "../src/setpoints/setpointConverter";
 
 describe("Battered Batteries setpoint processing", () => {
   it("converts positive grid kW into negative battery watts", () => {
@@ -14,7 +14,7 @@ describe("Battered Batteries setpoint processing", () => {
       eventTime: "2030-01-01T10:00:00.000Z"
     };
 
-    const result = setpointMapper(message);
+    const result = setpointConverter(message);
 
     expect(result.deviceId).toBe("BB00001");
     expect(result.valueWatts).toBe(-1000);
@@ -24,7 +24,7 @@ describe("Battered Batteries setpoint processing", () => {
   });
 });
 
-// TODO: Add a test for setpointMapper when grid power is
+// TODO: Add a test for setpointConverter when grid power is
 // -2 kW; it should convert the value to +2000 battery watts.
 
 // TODO: Add a test for setpointValidator when device_id
@@ -59,12 +59,12 @@ describe("Battered Batteries setpoint processing", () => {
 // returns HTTP 401; it should not retry indefinitely.
 
 // TODO: Add a test for batteryApiService when a retry
-// occurs after arrival; it should keep the original startTime
+// occurs; it should recalculate startTime to a future Unix second
 // while preserving the requested endTime.
 
 // TODO: Add a test for batteryApiService when rate limiting
-// delays the request; the API payload should retain the arrival
-// startTime and original endTime.
+// delays the request; the API payload should use a future startTime
+// and preserve the original endTime.
 
 // TODO: Add a test for clearBatterySetpoint; the API
 // request should have endTime exactly one second after

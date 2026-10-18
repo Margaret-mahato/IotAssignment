@@ -58,7 +58,7 @@ Never commit `local.settings.json`, API keys or connection strings.
 
 4. Send a test message to the configured Service Bus queue. The Function processes incoming batches and sends HTTP requests to the mock API.
 
-The mock listens at `http://127.0.0.1:3001`, logs incoming setpoint requests and returns HTTP `204`. It does not validate the API key or simulate the external API's reliability issues. See `mock-api/README.md` for details.
+The mock listens at `http://127.0.0.1:3001`, logs incoming setpoint requests, and waits 30 seconds before returning HTTP `204`. It does not validate the API key or simulate the external API's reliability issues. The Function's HTTP timeout is 45 seconds. See `mock-api/README.md` for details.
 
 Example Service Bus message (use future timestamps when testing):
 
@@ -101,7 +101,7 @@ use only when it is safe to process these test setpoints.
 npm test
 ```
 
-The assignment requests one implemented Vitest test and descriptive TODO comments for additional scenarios. The included test checks the conversion of positive grid power into negative battery watts. Additional TODOs cover validation, ordering, API failures, retries and message settlement.
+The test file contains one conversion test and descriptive TODOs for additional scenarios. Currently, `npm test` cannot run that test because it imports the removed `setpointMapper`; the implementation now exports `setpointConverter`.
 
 ## Processing and design decisions
 
@@ -131,7 +131,7 @@ Version tracking is held **in memory**. It is reset when the process restarts an
 
 ### Start times and expiration
 
-The API uses Unix timestamps in seconds. The implementation derives the initial start time from message arrival and checks that commands have not expired before sending them. A one-second adjustment may be used to ensure the API receives a future whole-second timestamp.
+The API uses Unix timestamps in seconds. Immediately before each API attempt, after rate-limit waiting, the implementation selects a future whole-second `startTime`. It skips a setpoint if its `endTime` is no longer later than that start time.
 
 ### Replacing and clearing setpoints
 
@@ -153,7 +153,7 @@ The API client sends `POST /{device}/setpoint` with:
 }
 ```
 
-A `204` response indicates success. Client errors such as `400`, `401` and `404` are treated as non-retryable. Temporary failures, including `429`, server errors and relevant network failures, are retried with a bounded number of attempts and exponential backoff.
+A `204` response indicates success. Client errors such as `400`, `401` and `404` are treated as non-retryable. HTTP `429`, server errors and relevant network failures are retried up to the configured attempt limit with exponential backoff. The implementation does not currently honor `Retry-After`.
 
 Requests also pass through a rate limiter to avoid overwhelming the unreliable external API. The limiter is process-local, so it does not enforce a global request rate across multiple Function instances.
 

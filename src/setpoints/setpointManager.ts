@@ -20,6 +20,7 @@ export function registerSetpointVersion(
   }
   const current = latestVersions.get(deviceId);
 
+  // This process-local version check prevents stale work only within this Function worker.
   // An older event must never replace a newer setpoint.
   if (current && parsedEventTime < current.eventTime) {
     return -1;
@@ -50,6 +51,7 @@ export function setpointManager(
 ): VersionedSetpoint[] {
   const latestByDevice = new Map<string, VersionedSetpoint>();
 
+  // Select the latest eventTime for each device in the current batch.
   for (const setpoint of setpoints) {
     const version = registerSetpointVersion(
       setpoint.deviceId,

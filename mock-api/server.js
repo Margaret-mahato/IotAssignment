@@ -1,7 +1,7 @@
 const http = require("node:http");
 
 const port = Number(process.env.MOCK_API_PORT ?? 3001);
-const successResponseDelayMs = 30_000;
+const successResponseDelayMs = 5_000;
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error("MOCK_API_PORT must be a valid TCP port");
@@ -33,8 +33,14 @@ const server = http.createServer((request, response) => {
       return;
     }
 
+    const startTime = parsedBody?.data?.startTime;
+    const receivedAt = Date.now();
     console.log("Mock Battery API received:", JSON.stringify({
       deviceId: decodeURIComponent(route[1]),
+      receivedAt: new Date(receivedAt).toISOString(),
+      startTime,
+      startTimeFutureOnReceipt:
+        typeof startTime === "number" && startTime > receivedAt / 1000,
       apiKeyPresent: Boolean(request.headers["ocp-apim-subscription-key"]),
       body: parsedBody
     }));

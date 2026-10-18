@@ -1,6 +1,30 @@
 
 import axios from "axios";
 
+export type SanitizedErrorDetails = {
+  status: number | "no response" | "not available";
+  code: string;
+  message: string;
+};
+
+export function getSanitizedErrorDetails(
+  error: unknown
+): SanitizedErrorDetails {
+  if (!axios.isAxiosError(error)) {
+    return {
+      status: "not available",
+      code: "NON_AXIOS_ERROR",
+      message: "Non-Axios error"
+    };
+  }
+
+  return {
+    status: error.response?.status ?? "no response",
+    code: error.code ?? "UNKNOWN_AXIOS_ERROR",
+    message: "Axios request failed"
+  };
+}
+
 export function isRetryableApiFailure(error: unknown): boolean {
   if (!axios.isAxiosError(error)) {
     return false;

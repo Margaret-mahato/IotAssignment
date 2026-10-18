@@ -22,6 +22,7 @@ export async function serviceBusTrigger( serviceBusContext: ServiceBusMessageCon
 
 
 
+  // Reject malformed messages individually so one bad payload does not block valid messages in the batch.
   // 1. Parse and validate each incoming message
   for (const message of serviceBusContext.messages) {
     let body: unknown;
@@ -47,6 +48,7 @@ export async function serviceBusTrigger( serviceBusContext: ServiceBusMessageCon
     }
     try {
       if (setpointValidator(body) === null) {
+        // Unknown devices are abandoned per the assignment's settlement requirement.
         await serviceBusContext.actions.abandon(message);
         continue;
       }
@@ -80,7 +82,8 @@ export async function serviceBusTrigger( serviceBusContext: ServiceBusMessageCon
 
 
 
-    // 3. Complete successful messages; retry failed ones
+    // Complete successful or intentionally skipped work; abandon failed work for redelivery.
+    // Keep the accepted message and body arrays in the same order for settlement.
     const resultByDevice = new Map(
       results.map(result => [result.deviceId, result.status])
     );
@@ -102,7 +105,9 @@ export async function serviceBusTrigger( serviceBusContext: ServiceBusMessageCon
 
     console.log(`[ServiceBus] Batch completed successfully`);
   } catch (error) {
-    context.error("[ServiceBus] Batch processing failed", error);
+    context.error(
+      `[ServiceBus] Batch processing failed | error=${error instanceof Error ? error.name : "UnknownError"}`
+    );
 
     // Retry messages when processing fails
     for (const message of messagesToComplete) {

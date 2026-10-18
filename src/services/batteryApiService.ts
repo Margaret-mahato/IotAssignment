@@ -1,7 +1,6 @@
 
-import axios from "axios";
 import { sendBatterySetpoint } from "../api/batteryApiClient";
-import { getRetryDelay, isRetryableApiFailure, waitBeforeRetry} from "../api/apiRetry";
+import { getRetryDelay, getSanitizedErrorDetails, isRetryableApiFailure, waitBeforeRetry} from "../api/apiRetry";
 import { makeRateLimitedRequest } from "../api/apiRateLimiter";
 import { batteryApiMaxAttempts } from "../config";
 import { isLatestSetpointVersion } from "../setpoints/setpointManager";
@@ -17,8 +16,7 @@ async function sendWithRetry(
   valueWatts: number,
   startTime: number,
   getEndTime: (attemptStartTime: number) => number,
-  version: number,
-  startTimePolicy: "arrival" | "current"
+  version: number
 ): Promise<DeliveryOutcome> {
 
 
@@ -49,11 +47,11 @@ async function sendWithRetry(
           return "superseded" as const;
         }
 
-        const requestStartTime = startTimePolicy === "arrival"
-          ? startTime
-          : getAttemptStartTimeSeconds(startTime);
+        // Calculate after rate limiting so each attempt uses a future Unix second.
+        const requestStartTime = getAttemptStartTimeSeconds(startTime);
         const endTimeSeconds = getEndTime(requestStartTime);
 
+        // Do not send a command whose requested end has passed or is not after its start.
         if (
           endTimeSeconds <= requestStartTime ||
           endTimeSeconds <= Math.floor(Date.now() / 1000)
@@ -66,12 +64,13 @@ async function sendWithRetry(
       });
       return response;
     } catch (error) {
-      console.error(`[BatteryAPI] Request failed | device=${deviceId} | status=${axios.isAxiosError(error) ? error.response?.status ?? "no response" : "no HTTP response"}`);
+      const details = getSanitizedErrorDetails(error);
+      console.error(`[BatteryAPI] Request failed | device=${deviceId} | attempt=${attempt}/${batteryApiMaxAttempts} | status=${details.status} | code=${details.code} | message=${details.message}`);
       if ( !isRetryableApiFailure(error) || attempt === batteryApiMaxAttempts ) {
-        console.error( `Battery API request failed for ${deviceId} ` +  `(attempt ${attempt}/${batteryApiMaxAttempts})`, error);
         throw error;
       }
 
+      // Bounded exponential backoff; each subsequent attempt recalculates its start time.
       const delay = getRetryDelay(attempt);
 
       console.warn(  `Battery API request failed for ${deviceId}; ` + `retrying in ${delay} ms.` );
@@ -98,8 +97,7 @@ export async function batteryApiService(
     valueWatts,
     startTime,
     () => endTimeSeconds,
-    version,
-    "arrival"
+    version
   );
 }
 
@@ -116,7 +114,6 @@ export async function clearBatterySetpoint(
     0,
     startTime,
     getClearEndTimeSeconds,
-    version,
-    "current"
+    version
   );
 }

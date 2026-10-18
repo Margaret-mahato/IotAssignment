@@ -13,9 +13,10 @@ export async function sendBatterySetpoint(
 ): Promise<void> {
   const url = `${batteryApiBaseUrl}/${encodeURIComponent(deviceId)}/setpoint`;
   const requestStartedAt = Date.now();
-  console.log(`[BatteryAPI] Sending request | device=${deviceId} | at=${new Date(requestStartedAt).toISOString()} | startTime=${startTime} | endTime=${endTime} | value=${valueWatts} W`);
+  console.log(`[BatteryAPI] Sending request | device=${deviceId} | at=${new Date(requestStartedAt).toISOString()} | startTime=${startTime} | startTimeFutureAtSend=${startTime > requestStartedAt / 1000} | endTime=${endTime} | value=${valueWatts} W`);
   let response;
   try {
+    // Request shape and API-key header follow the Battery API Swagger contract.
     response = await axios.post(
       url,
       {
@@ -35,7 +36,8 @@ export async function sendBatterySetpoint(
     );
   } catch (error) {
     const response = axios.isAxiosError(error) ? error.response : undefined;
-    console.error(`[BatteryAPI] Request error | device=${deviceId} | at=${new Date().toISOString()} | durationMs=${Date.now() - requestStartedAt} | status=${response?.status ?? "no response"} | data=`, response?.data ?? "none");
+    const code = axios.isAxiosError(error) ? error.code ?? "unknown" : "NON_AXIOS_ERROR";
+    console.error(`[BatteryAPI] Request error | device=${deviceId} | at=${new Date().toISOString()} | durationMs=${Date.now() - requestStartedAt} | status=${response?.status ?? "no response"} | code=${code} | responseData=omitted`);
     throw error;
   }
   const responseData = response.data === "" || response.data === null || response.data === undefined

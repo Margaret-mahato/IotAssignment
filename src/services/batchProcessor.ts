@@ -1,4 +1,5 @@
 import { batteryApiService } from "./batteryApiService";
+import { getSanitizedErrorDetails } from "../api/apiRetry";
 import { setpointConverter } from "../setpoints/setpointConverter";
 import { setpointManager } from "../setpoints/setpointManager";
 import { getInitialStartTimeSeconds,toEpochSeconds} from "../setpoints/setpointTiming";
@@ -21,6 +22,7 @@ export async function batchProcessor(messages: unknown[], receivedAt: number): P
   const results: BatchResult[] = []; // NEW
 
 
+  // Validate and convert grid kW values into the Battery API's signed watt values.
   for (const message of messages) {
     const validated = setpointValidator(message);
     if (validated === null) {
@@ -32,12 +34,13 @@ export async function batchProcessor(messages: unknown[], receivedAt: number): P
     console.log(`[Setpoint] Converted | device=${validated.device_id} | grid=${validated.setpoint.value} ${validated.setpoint.unit} | battery API value=${setpoints[setpoints.length - 1].valueWatts} W`);
   }
 
-  // A newer eventTime replaces an older setpoint for the same device.
+  // Keep only the newest eventTime per device in this batch and worker.
   const latestSetpoints = setpointManager(setpoints);
   const selectedDeviceIds = new Set(latestSetpoints.map((setpoint) => setpoint.deviceId));
   const staleDeviceIds = new Set<string>();
 
   for (const setpoint of setpoints) {
+    // Mark superseded inputs as skipped so the trigger can complete rather than retry them.
     if (
       !selectedDeviceIds.has(setpoint.deviceId) &&
       !staleDeviceIds.has(setpoint.deviceId)
@@ -50,9 +53,11 @@ export async function batchProcessor(messages: unknown[], receivedAt: number): P
     }
   }
 
-  // Use the invocation arrival time so API queueing does not shift activation.
+  // Pass the invocation time as a lower bound; the API service advances it to the next
+  // future second immediately before each request attempt.
   const startTime = getInitialStartTimeSeconds(receivedAt);
 
+  // Await each selected device request so results are available before message settlement.
   for (const setpoint of latestSetpoints) {
     // Skip expired setpoints
     const endTime = toEpochSeconds(setpoint.endTime);
@@ -97,9 +102,9 @@ export async function batchProcessor(messages: unknown[], receivedAt: number): P
         status: "failed"
       });
 
+      const details = getSanitizedErrorDetails(error);
       console.error(
-        `[BatchProcessor] Failed | device=${setpoint.deviceId}`,
-        error
+        `[BatchProcessor] Failed | device=${setpoint.deviceId} | status=${details.status} | code=${details.code} | message=${details.message}`
       );
     }
   }
