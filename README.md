@@ -179,7 +179,16 @@ Message settlement acknowledges a limitation without unnecessarily complicating 
 
 ## Example execution logs
 
-The following logs are from a local execution using the mock Battery API. They demonstrate batch processing, setpoint replacement, power conversion, successful API responses, and Service Bus message settlement.
+The mock Battery API was configured with an artificial response delay to simulate a slow external service and exercise the request handling and rate limiting.
+
+The logs below demonstrate that the Function:
+Receives and validates batches of Service Bus messages.
+Selects the latest setpoint for each device and ignores older setpoints.
+Converts power values from grid-perspective kW to battery API watts.
+Sends requests to the mock API and receives successful HTTP 204 responses despite the delay.
+Completes successfully processed messages and handles invalid or unknown devices separately.
+The following is a selected excerpt from the local execution logs.
+
 
 ```text
 For detailed output, run func with --verbose flag.
