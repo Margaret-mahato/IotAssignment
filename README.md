@@ -177,7 +177,7 @@ Message settlement acknowledges a limitation without unnecessarily complicating 
 
 
 
-## Example execution logs==============================================================================================================================
+## Example execution logs
 
 The following logs are from a local execution using the mock Battery API. They demonstrate batch processing, setpoint replacement, power conversion, successful API responses, and Service Bus message settlement.
 
