@@ -1,84 +1,118 @@
 
 import "@azure/functions-extensions-servicebus";
-
 import { app, type InvocationContext } from "@azure/functions";
-import {
-  type ServiceBusMessageContext,
-  messageBodyAsJson
-} from "@azure/functions-extensions-servicebus";
-
+import { type ServiceBusMessageContext, messageBodyAsJson} from "@azure/functions-extensions-servicebus";
 import { batchProcessor } from "../services/batchProcessor";
 import { setpointValidator } from "../setpoints/setpointValidator";
 
-export async function serviceBusTrigger(
-  serviceBusContext: ServiceBusMessageContext,
-  context: InvocationContext
-): Promise<void> {
+
+
+const ALLOWED_DEVICES = new Set([
+  "BB00001", "BB00005", "BB00006", "BB00007", "BB00293"
+]);
+
+
+export async function serviceBusTrigger( serviceBusContext: ServiceBusMessageContext, context: InvocationContext): Promise<void> {
+  const receivedAt = Date.now();
   const validMessages: unknown[] = [];
+  const receivedDeviceIds: string[] = [];
   const messagesToComplete: typeof serviceBusContext.messages = [];
 
+
+
+
+
+  // 1. Parse and validate each incoming message
   for (const message of serviceBusContext.messages) {
     let body: unknown;
-
     try {
       body = messageBodyAsJson(message);
-    } catch (error) {
-      context.warn(`Invalid JSON in message ${message.messageId}`);
+    } catch {
+      context.warn(`[ServiceBus] Invalid JSON | id=${message.messageId}`);
+      await serviceBusContext.actions.deadletter(message, {
+        deadLetterReason: "InvalidJson"
+      });
+      continue;
+    }
+    const deviceId = typeof body === "object" && body !== null && "device_id" in body? body.device_id : undefined;
+    receivedDeviceIds.push(typeof deviceId === "string" ? deviceId : "unknown");
+
+
+
+    // Ignore unknown devices as required by the assignment
+    if (typeof deviceId !== "string" || !ALLOWED_DEVICES.has(deviceId)) {
+      context.warn(`[ServiceBus] Unknown device | id=${message.messageId}`);
       await serviceBusContext.actions.abandon(message);
       continue;
     }
-
-    const deviceId =
-      typeof body === "object" && body !== null &&
-      "device_id" in body
-        ? body.device_id
-        : undefined;
-console.log("============================>>>body", JSON.stringify(body));
-    const allowedDevices = [
-      "BB00001",
-      "BB00005",
-      "BB00006",
-      "BB00007",
-      "BB00293"
-    ];
-
-    if (
-      typeof deviceId !== "string" ||
-      !allowedDevices.includes(deviceId)
-    ) {
-      context.warn(`Unknown battery ID: ${String(deviceId)}`);
-      await serviceBusContext.actions.abandon(message);
+    try {
+      if (setpointValidator(body) === null) {
+        await serviceBusContext.actions.abandon(message);
+        continue;
+      }
+    } catch {
+      context.warn(`[Validation] Invalid payload | id=${message.messageId}`);
+      await serviceBusContext.actions.deadletter(message, {deadLetterReason: "InvalidSetpoint"});
       continue;
     }
-
-    if (setpointValidator(body) === null) {
-      context.warn(`Invalid setpoint for ${deviceId}`);
-      await serviceBusContext.actions.abandon(message);
-      continue;
-    }
-
     validMessages.push(body);
     messagesToComplete.push(message);
   }
-
+  const validDeviceIds = validMessages.map((message) => {
+    if (typeof message === "object" && message !== null && "device_id" in message) {
+      return String(message.device_id);
+    }
+    return "unknown";
+  });
+  console.log(`[ServiceBus] Received batch | messages=${serviceBusContext.messages.length} | devices=${receivedDeviceIds.join(", ") || "none"}`);
+  console.log(`[ServiceBus] Validated batch | valid=${validMessages.length}/${serviceBusContext.messages.length} | devices=${validDeviceIds.join(", ") || "none"}`);
   if (validMessages.length === 0) {
+    console.log("[ServiceBus] No valid messages to process");
     return;
   }
 
+
+
+  // 2. Process all valid messages as a batch
   try {
-    await batchProcessor(validMessages, Date.now());
+    console.log(`[BatchProcessor] Starting batch processing | messages=${validMessages.length} | devices=${validDeviceIds.join(", ")}`);
+    const results = await batchProcessor(validMessages, receivedAt);
 
-    for (const message of messagesToComplete) {
-      await serviceBusContext.actions.complete(message);
+
+
+    // 3. Complete successful messages; retry failed ones
+    const resultByDevice = new Map(
+      results.map(result => [result.deviceId, result.status])
+    );
+
+    for (let i = 0; i < messagesToComplete.length; i++) {
+      const message = messagesToComplete[i];
+      const body = validMessages[i] as { device_id: string };
+      const status = resultByDevice.get(body.device_id);
+
+      if (status === "success" || status === "skipped") {
+        await serviceBusContext.actions.complete(message);
+        context.log(`[ServiceBus] Completed | id=${message.messageId} | status=${status}`);
+      } else {
+        await serviceBusContext.actions.abandon(message);
+        context.warn(`[ServiceBus] Abandoned | id=${message.messageId} | status=${status ?? "no result"}`);
+      }
     }
-  } catch (error) {
-    context.error("Batch processing failed", error);
 
+
+    console.log(`[ServiceBus] Batch completed successfully`);
+  } catch (error) {
+    context.error("[ServiceBus] Batch processing failed", error);
+
+    // Retry messages when processing fails
     for (const message of messagesToComplete) {
       await serviceBusContext.actions.abandon(message);
     }
   }
 }
+
+
+
 
 app.serviceBusQueue("serviceBusTrigger", {
   connection: "CONNECTION-STRING-SBQ-BATBAT-SPT",

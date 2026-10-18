@@ -1,6 +1,7 @@
 const http = require("node:http");
 
 const port = Number(process.env.MOCK_API_PORT ?? 3001);
+const successResponseDelayMs = 30_000;
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error("MOCK_API_PORT must be a valid TCP port");
@@ -38,8 +39,11 @@ const server = http.createServer((request, response) => {
       body: parsedBody
     }));
 
-    response.writeHead(204);
-    response.end();
+    console.log(`Mock Battery API delaying success response by ${successResponseDelayMs} ms`);
+    setTimeout(() => {
+      response.writeHead(204);
+      response.end();
+    }, successResponseDelayMs);
   });
 });
 

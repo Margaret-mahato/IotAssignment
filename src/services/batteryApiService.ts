@@ -1,32 +1,28 @@
 
+import axios from "axios";
 import { sendBatterySetpoint } from "../api/batteryApiClient";
-import {
-  getApiFailureDetails,
-  getRetryDelay,
-  isRetryableApiFailure,
-  waitBeforeRetry
-} from "../api/apiRetry";
+import { getRetryDelay, isRetryableApiFailure, waitBeforeRetry} from "../api/apiRetry";
 import { makeRateLimitedRequest } from "../api/apiRateLimiter";
-import {
-  batteryApiMaxAttempts,
-  batteryApiMaxRetryAfterBudgetMs
-} from "../config";
+import { batteryApiMaxAttempts } from "../config";
 import { isLatestSetpointVersion } from "../setpoints/setpointManager";
-import {
-  getAttemptStartTimeSeconds,
-  getClearEndTimeSeconds,
-  toEpochSeconds
-} from "../setpoints/setpointTiming";
+import {getAttemptStartTimeSeconds, getClearEndTimeSeconds, toEpochSeconds} from "../setpoints/setpointTiming";
+
+
+// "sent" means the API returned HTTP 204.
+// "superseded" and "expired" mean no request was sent.
+export type DeliveryOutcome = "sent" | "superseded" | "expired";
 
 async function sendWithRetry(
   deviceId: string,
   valueWatts: number,
   startTime: number,
   getEndTime: (attemptStartTime: number) => number,
-  version: number
-): Promise<void> {
-  const apiKey = process.env.BATTERY_API_KEY;
+  version: number,
+  startTimePolicy: "arrival" | "current"
+): Promise<DeliveryOutcome> {
 
+
+  const apiKey = process.env.BATTERY_API_KEY;
   if (!apiKey) {
     throw new Error("BATTERY_API_KEY is missing");
   }
@@ -39,72 +35,52 @@ async function sendWithRetry(
     throw new Error("Setpoint startTime must be an integer epoch timestamp");
   }
 
-  let remainingRetryAfterBudgetMs = batteryApiMaxRetryAfterBudgetMs;
 
   for (let attempt = 1; attempt <= batteryApiMaxAttempts; attempt++) {
+    // A newer command has arrived. Do not send this older command.
     if (!isLatestSetpointVersion(deviceId, version)) {
-      return;
+      return "superseded";
     }
 
     try {
       const response = await makeRateLimitedRequest(async () => {
+        // Check again after waiting in the rate limiter queue.
         if (!isLatestSetpointVersion(deviceId, version)) {
-          return null;
+          return "superseded" as const;
         }
 
-        const attemptStartTime = getAttemptStartTimeSeconds(startTime);
-        const endTimeSeconds = getEndTime(attemptStartTime);
+        const requestStartTime = startTimePolicy === "arrival"
+          ? startTime
+          : getAttemptStartTimeSeconds(startTime);
+        const endTimeSeconds = getEndTime(requestStartTime);
 
-        if (endTimeSeconds <= attemptStartTime) {
-          throw new Error(
-            `Setpoint expired before delivery for device ${deviceId}`
-          );
+        if (
+          endTimeSeconds <= requestStartTime ||
+          endTimeSeconds <= Math.floor(Date.now() / 1000)
+        ) {
+          return "expired" as const;
         }
 
-        await sendBatterySetpoint(
-          deviceId,
-          valueWatts,
-          attemptStartTime,
-          endTimeSeconds,
-          apiKey
-        );
-
-        return true;
+        await sendBatterySetpoint( deviceId, valueWatts, requestStartTime, endTimeSeconds, apiKey );
+        return "sent" as const;
       });
-
-      if (response === null) {
-        return;
-      }
-
-      return;
+      return response;
     } catch (error) {
-      const details = getApiFailureDetails(error);
-      const retryable = isRetryableApiFailure(details);
-
-      const delay = retryable ? getRetryDelay( attempt, details.retryAfter, remainingRetryAfterBudgetMs )
-        : null;
-
-      if (delay === null || attempt === batteryApiMaxAttempts) {
-        console.error(
-          `Battery API request failed for device ${deviceId} ` +
-          `(status: ${details.status ?? "network error"}, ` +
-          `attempt ${attempt}/${batteryApiMaxAttempts}): ${details.message}`
-        );
+      console.error(`[BatteryAPI] Request failed | device=${deviceId} | status=${axios.isAxiosError(error) ? error.response?.status ?? "no response" : "no HTTP response"}`);
+      if ( !isRetryableApiFailure(error) || attempt === batteryApiMaxAttempts ) {
+        console.error( `Battery API request failed for ${deviceId} ` +  `(attempt ${attempt}/${batteryApiMaxAttempts})`, error);
         throw error;
       }
 
-      if (delay.fromRetryAfter) {
-        remainingRetryAfterBudgetMs -= delay.milliseconds;
-      }
+      const delay = getRetryDelay(attempt);
 
-      console.warn(
-        `Battery API request failed for ${deviceId}; ` +
-        `retrying in ${delay.milliseconds} ms.`
-      );
-
-      await waitBeforeRetry(delay.milliseconds);
+      console.warn(  `Battery API request failed for ${deviceId}; ` + `retrying in ${delay} ms.` );
+      await waitBeforeRetry(delay);
     }
+
   }
+
+  throw new Error(`Retry attempts exhausted for ${deviceId}`);
 }
 
 // Send a normal setpoint, preserving its requested endTime.
@@ -114,31 +90,33 @@ export async function batteryApiService(
   endTime: string,
   startTime: number,
   version: number
-): Promise<void> {
+): Promise<DeliveryOutcome> {
   const endTimeSeconds = toEpochSeconds(endTime);
 
-  await sendWithRetry(
+  return sendWithRetry(
     deviceId,
     valueWatts,
     startTime,
     () => endTimeSeconds,
-    version
+    version,
+    "arrival"
   );
 }
 
+
 // Replace an existing setpoint with a one-second command.
-// Zero watts is an assumption: the Swagger does not specify
-// which power value should be used to clear a setpoint.
+// Zero watts is an assumption: Swagger does not specify the clear value.
 export async function clearBatterySetpoint(
   deviceId: string,
   startTime: number,
   version: number
-): Promise<void> {
-  await sendWithRetry(
+): Promise<DeliveryOutcome> {
+  return sendWithRetry(
     deviceId,
     0,
     startTime,
     getClearEndTimeSeconds,
-    version
+    version,
+    "current"
   );
 }

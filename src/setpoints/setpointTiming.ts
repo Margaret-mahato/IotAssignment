@@ -14,7 +14,7 @@ export function getInitialStartTimeSeconds(receivedAt: number): number {
     throw new Error("Invalid setpoint arrival time");
   }
 
-  return Math.floor(receivedAt / 1000) + 1;
+  return Math.floor(receivedAt / 1000);
 }
 
 export function getAttemptStartTimeSeconds(startTime: number): number {

@@ -13,34 +13,28 @@ export function registerSetpointVersion(
   deviceId: string,
   eventTime: string
 ): number {
-  const parsedEventTime = Date.parse(eventTime);
 
+  const parsedEventTime = Date.parse(eventTime);
   if (!Number.isFinite(parsedEventTime)) {
     throw new Error("Invalid eventTime");
   }
-
   const current = latestVersions.get(deviceId);
 
   // An older event must never replace a newer setpoint.
   if (current && parsedEventTime < current.eventTime) {
     return -1;
   }
-
   // The same event may be delivered again after a Service Bus retry.
   // Reuse its version instead of treating it as a new command.
   if (current && parsedEventTime === current.eventTime) {
     return current.version;
   }
-
   const version = ++nextVersion;
-
-  latestVersions.set(deviceId, {
-    eventTime: parsedEventTime,
-    version
-  });
-
+  latestVersions.set(deviceId, { eventTime: parsedEventTime, version});
   return version;
 }
+
+
 
 export function isLatestSetpointVersion(
   deviceId: string,
@@ -48,6 +42,8 @@ export function isLatestSetpointVersion(
 ): boolean {
   return latestVersions.get(deviceId)?.version === version;
 }
+
+
 
 export function setpointManager(
   setpoints: ProcessedSetpoint[]
@@ -62,19 +58,23 @@ export function setpointManager(
 
     // Ignore older events.
     if (version === -1) {
+      console.log(
+        `[SetpointManager] Ignoring stale setpoint | device=${setpoint.deviceId} | eventTime=${setpoint.eventTime}`
+      );
       continue;
     }
 
     const previous = latestByDevice.get(setpoint.deviceId);
 
-    if (
-      !previous ||
-      Date.parse(setpoint.eventTime) >= Date.parse(previous.eventTime)
-    ) {
-      latestByDevice.set(setpoint.deviceId, {
-        ...setpoint,
-        version
-      });
+    if (!previous || Date.parse(setpoint.eventTime) >= Date.parse(previous.eventTime)) {
+      if (previous && Date.parse(setpoint.eventTime) > Date.parse(previous.eventTime)) {
+        console.log(
+          `[SetpointManager] Replacing older setpoint | device=${setpoint.deviceId} | ` +
+          `oldEventTime=${previous.eventTime} oldValue=${previous.valueWatts} W | ` +
+          `newEventTime=${setpoint.eventTime} newValue=${setpoint.valueWatts} W`
+        );
+      }
+      latestByDevice.set(setpoint.deviceId, {  ...setpoint, version  });
     }
   }
 

@@ -36,6 +36,10 @@ describe("Battered Batteries setpoint processing", () => {
 // TODO: Add a test for setpointManager when two messages
 // target the same device; the newer eventTime should win.
 
+// TODO: Add a test for batchProcessor when eventTime is older
+// than the last processed setpoint; the result should be skipped
+// so the Service Bus trigger completes it instead of abandoning it.
+
 // TODO: Add a test for batchProcessor when messages target
 // different valid devices; each device should be processed.
 
@@ -55,8 +59,12 @@ describe("Battered Batteries setpoint processing", () => {
 // returns HTTP 401; it should not retry indefinitely.
 
 // TODO: Add a test for batteryApiService when a retry
-// occurs after the original startTime; it should calculate
-// a new future startTime.
+// occurs after arrival; it should keep the original startTime
+// while preserving the requested endTime.
+
+// TODO: Add a test for batteryApiService when rate limiting
+// delays the request; the API payload should retain the arrival
+// startTime and original endTime.
 
 // TODO: Add a test for clearBatterySetpoint; the API
 // request should have endTime exactly one second after

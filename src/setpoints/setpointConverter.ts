@@ -1,8 +1,9 @@
 import { BatteryMessage, ProcessedSetpoint } from "../types";
 
-export function setpointMapper(
+export function setpointConverter(
   message: BatteryMessage
 ): ProcessedSetpoint {
+  // Convert kW to watts and reverse the sign to match the battery API convention.
   const valueWatts = -message.setpoint.value * 1000;
 
   if (!Number.isSafeInteger(valueWatts)) {

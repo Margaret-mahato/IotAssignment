@@ -9,7 +9,7 @@ export const allowedBatteryDevices = new Set([
 export const batteryApiBaseUrl = (
   process.env.BATTERY_API_BASE_URL || "https://BatB.azure-api.net"
 ).replace(/\/+$/, "");
-export const batteryApiRequestTimeoutMs = 30000;
+export const batteryApiRequestTimeoutMs = 45000;
 export const batteryApiMinimumRequestIntervalMs = 1000;
-export const batteryApiMaxAttempts = 5;
+export const batteryApiMaxAttempts = 3;
 export const batteryApiMaxRetryAfterBudgetMs = 120000;

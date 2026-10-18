@@ -18,8 +18,10 @@ node mock-api/server.js
 ```
 
 It accepts `POST /{deviceId}/setpoint`, logs the device ID, whether the API key
-header was supplied, and the request body, then responds with HTTP 204. Invalid
-JSON receives HTTP 400; other routes receive HTTP 404.
+header was supplied, and the request body, then waits 30 seconds before
+responding with HTTP 204. Invalid JSON receives HTTP 400 immediately; other
+routes receive HTTP 404. The Function's current HTTP request timeout is also
+30 seconds, so it may time out and retry before the mock response arrives.
 
 ## Connect the Function locally
 
