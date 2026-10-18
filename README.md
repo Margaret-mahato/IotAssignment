@@ -55,7 +55,7 @@ Never commit `local.settings.json`, API keys or connection strings.
 
 4. Send a test message to the configured Service Bus queue. The Function processes incoming batches and sends HTTP requests to the mock API.
 
-The mock listens at `http://127.0.0.1:3001`, logs incoming setpoint requests, and waits 8 seconds before returning HTTP `204`. It does not validate the API key or simulate the external API's reliability issues. The Function's HTTP timeout is 10 seconds. See `mock-api/README.md` for details.
+The mock listens at `http://127.0.0.1:3001`, logs incoming setpoint requests, and waits 5 seconds before returning HTTP `204`. It does not validate the API key or simulate the external API's reliability issues. The Function's HTTP timeout is 10 seconds. See `mock-api/README.md` for details.
 
 Example Service Bus message (use future timestamps when testing):
 
@@ -167,16 +167,6 @@ mock-api/         # Local HTTP mock for development
 
 ## Production considerations
 This exercise focuses on the requested functionality rather than deployment infrastructure. A production deployment would require further consideration of cross-instance ordering, distributed rate limiting, observability, secret management, and operational handling of repeated Service Bus delivery. Docker, CI/CD and infrastructure-as-code are intentionally outside the scope of this submission.
-
-
-### Design decisions and limitations
-Setpoint clearing explains your implementation decision.
-Ordering shows you understand the limitations of in-memory state.
-API reliability explains your approach and possible improvements.
-Message settlement acknowledges a limitation without unnecessarily complicating the assignment.
-
-
-
 ## Example execution logs
 
 The mock Battery API was configured with an artificial response delay to simulate a slow external service and exercise the request handling and rate limiting.
