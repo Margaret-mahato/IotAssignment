@@ -16,10 +16,10 @@ export type BatchResult = {
 };
 
 
-export async function batchProcessor(messages: unknown[], receivedAt: number): Promise<BatchResult[]> { // CHANGED
+export async function batchProcessor(messages: unknown[], receivedAt: number): Promise<BatchResult[]> { 
 
   const setpoints: ProcessedSetpoint[] = [];
-  const results: BatchResult[] = []; // NEW
+  const results: BatchResult[] = []; 
 
 
   // Validate and convert grid kW values into the Battery API's signed watt values.
@@ -77,7 +77,6 @@ export async function batchProcessor(messages: unknown[], receivedAt: number): P
       continue;
     }
 
-    // NEW: Handle API failures per device
     try {
       const outcome = await batteryApiService(
         setpoint.deviceId,

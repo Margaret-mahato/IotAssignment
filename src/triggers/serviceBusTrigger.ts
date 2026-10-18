@@ -19,9 +19,6 @@ export async function serviceBusTrigger( serviceBusContext: ServiceBusMessageCon
   const messagesToComplete: typeof serviceBusContext.messages = [];
 
 
-
-
-
   // Reject malformed messages individually so one bad payload does not block valid messages in the batch.
   // 1. Parse and validate each incoming message
   for (const message of serviceBusContext.messages) {
